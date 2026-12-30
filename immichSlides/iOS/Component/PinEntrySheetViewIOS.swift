@@ -13,6 +13,7 @@ struct PinEntrySheetViewIOS: View {
     let title: String
     let message: String
     let errorMessage: String?
+    let failedAttemptCount: Int
     let onCancel: () -> Void
     let onSubmit: (String) -> Void
 
@@ -69,7 +70,7 @@ struct PinEntrySheetViewIOS: View {
         }
 
         .presentationDetents([.height(sheetHeight)])
-        .onChange(of: errorMessage) { _, _ in
+        .onChange(of: failedAttemptCount) { _, _ in
             pin.removeAll()
         }
     }
