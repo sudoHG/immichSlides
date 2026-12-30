@@ -95,6 +95,24 @@ struct ImmichAssetMetadataDecoderTests {
         #expect(person.faces == nil)
     }
 
+    @Test
+    func `a null person name decodes as an unnamed person in photo and people lists`() throws {
+        let person = #"{"id":"person-unnamed","name":null,"isHidden":false,"isFavorite":true}"#
+        let photos = Data(
+            """
+            [{"id":"asset-unnamed","type":"IMAGE","isFavorite":false,"isTrashed":false,"isArchived":false,"people":[\(person)]}]
+            """.utf8
+        )
+        let photo = try #require(try JSONDecoder().decode([Asset].self, from: photos).first)
+        #expect(photo.people?.map(\.id) == ["person-unnamed"])
+        #expect(photo.people?.map(\.name) == [""])
+
+        let list = Data(#"{"people":[\#(person)]}"#.utf8)
+        let listed = try #require(try JSONDecoder().decode(PeopleListResponse.self, from: list).people.first)
+        #expect(listed.name.isEmpty)
+        #expect(listed.isFavorite)
+    }
+
     private func decodeFixture(_ name: String) throws -> Asset {
         let fixtureURL = try #require(
             Bundle(for: ImmichAssetMetadataBundleToken.self).url(
