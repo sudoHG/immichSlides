@@ -13,7 +13,7 @@ Missing or mismatched pins fail; never choose another installed runtime.
 | Apple TV | Apple TV 4K (3rd generation), tvOS 27.2 (24K150), 4K device type |
 | Python | 3.9.6 |
 | pip / Pillow / PyYAML | 25.3 / 11.3.0 / 6.0.3 |
-| zstd | 1.5.7 |
+| zstd | 1.6.0 |
 
 ## Setup
 
