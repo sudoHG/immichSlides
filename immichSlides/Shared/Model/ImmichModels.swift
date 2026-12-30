@@ -165,6 +165,19 @@ struct People: Codable, Identifiable {
     var faces: [FaceBox]? = nil
 }
 
+extension People {
+    // Immich sends an empty name for an unnamed person and has announced null for v5. One person that fails to decode
+    // fails the whole response, so null is read as an empty name.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        isHidden = try container.decode(Bool.self, forKey: .isHidden)
+        isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
+        faces = try container.decodeIfPresent([FaceBox].self, forKey: .faces)
+    }
+}
+
 struct FaceBox: Codable, Equatable {
     var id: String?
     var boundingBoxX1: Double?
