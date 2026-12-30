@@ -160,6 +160,24 @@ struct AccessProtectionViewModelTests {
         #expect(openCount == 1)
     }
 
+    @Test
+    func `every wrong PIN counts as a new failed attempt while the error text stays the same`() throws {
+        let store = InMemoryAccessProtectionStore()
+        try AccessProtectionViewModel(store: store).enableProtection(pin: originalPIN, confirmPin: originalPIN)
+        let coordinator = SettingsAccessCoordinator(store: store)
+
+        coordinator.requestSettings {}
+        coordinator.submitPIN(wrongPIN) {}
+        let firstError = coordinator.pinEntryErrorMessage
+        #expect(coordinator.failedPINAttemptCount == 1)
+        coordinator.submitPIN(wrongPIN) {}
+        #expect(coordinator.pinEntryErrorMessage == firstError)
+        #expect(coordinator.failedPINAttemptCount == 2)
+        coordinator.submitPIN(originalPIN) {}
+        #expect(coordinator.failedPINAttemptCount == 2)
+        #expect(!coordinator.isPinEntrySheetPresented)
+    }
+
     @Test(arguments: [false, true])
     func `settings access distinguishes disabled protection from missing PIN recovery`(_ isEnabled: Bool) {
         let store = InMemoryAccessProtectionStore()

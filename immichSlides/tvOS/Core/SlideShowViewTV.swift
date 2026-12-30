@@ -633,6 +633,7 @@ struct SlideShowViewTV: View {
                 title: String(localized: "Enter PIN"),
                 message: String(localized: "Enter the 6-digit PIN before opening Settings."),
                 errorMessage: settingsAccess.pinEntryErrorMessage.isEmpty ? nil : settingsAccess.pinEntryErrorMessage,
+                failedAttemptCount: settingsAccess.failedPINAttemptCount,
                 onCancel: settingsAccess.cancelPIN,
                 onSubmit: { pin in
                     settingsAccess.submitPIN(pin) {

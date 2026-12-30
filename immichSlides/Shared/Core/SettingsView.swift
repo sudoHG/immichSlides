@@ -120,6 +120,7 @@ struct SettingsView: View {
                     title: pinInputTitle,
                     message: String(localized: "Please enter a 6-digit PIN."),
                     errorMessage: nil,
+                    failedAttemptCount: 0,
                     onCancel: dismissPinInputSheet,
                     onSubmit: { pin in
                         applyPinInput(pin)

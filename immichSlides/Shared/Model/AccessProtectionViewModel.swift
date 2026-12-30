@@ -72,6 +72,8 @@ final class SettingsAccessCoordinator: ObservableObject {
     @Published var isPinEntrySheetPresented = false
     @Published var isAccessProtectionRecoveryAlertPresented = false
     @Published private(set) var pinEntryErrorMessage = ""
+    // The error text is the same for every wrong PIN, so the entry sheet clears its digits on this count instead.
+    @Published private(set) var failedPINAttemptCount = 0
     private let store: any AccessProtectionStoring
 
     init(store: any AccessProtectionStoring = AccessProtectionStore.shared) {
@@ -103,6 +105,7 @@ final class SettingsAccessCoordinator: ObservableObject {
             onOpenSettings()
         } else {
             pinEntryErrorMessage = String(localized: "PIN is incorrect. Please try again.")
+            failedPINAttemptCount += 1
         }
     }
 }
