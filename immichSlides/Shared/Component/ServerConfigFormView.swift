@@ -154,6 +154,7 @@ struct APIKeyHelpSheetView: View {
                         APIKeyHelpBulletRow("Play photos (required): asset.read, asset.view, asset.download")
                         APIKeyHelpBulletRow(
                             "Filter photos (optional): album.read, album.statistics, person.read, person.statistics")
+                        APIKeyHelpBulletRow("Keep faces in frame (optional, Immich 3 or later): face.read")
                     }
 
                     APIKeyHelpSection(systemImage: "key.fill", title: "Security Reminder") {

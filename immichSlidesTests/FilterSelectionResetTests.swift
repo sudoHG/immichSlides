@@ -238,7 +238,7 @@ struct FilterRuleFixture {
     var noFacesPersonID: String { "person-\(name)-no-faces" }
     var people: [People] {
         ["normal", "solo", "other", "no-faces"].map {
-            People(id: "person-\(name)-\($0)", name: $0, isHidden: false, isFavorite: false)
+            People(id: "person-\(name)-\($0)", name: $0, isHidden: false, isFavorite: false, faces: [])
         }
     }
     var albums: [Album] {
