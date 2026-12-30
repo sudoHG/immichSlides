@@ -17,5 +17,5 @@
   },
   "python": "3.9.6",
   "python_packages": {"pip": "25.3", "Pillow": "11.3.0", "PyYAML": "6.0.3"},
-  "zstd": "1.5.7"
+  "zstd": "1.6.0"
 }
