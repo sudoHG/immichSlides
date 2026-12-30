@@ -37,15 +37,17 @@ Keep the auto-created Default workflow disabled.
 | macOS | Fixed 27.0; maintainer must confirm availability |
 | Clean | Enabled for both archives |
 | Custom/shared environment | Empty; no server, key, debug or signing inputs |
-| iOS action | Archive, immichSlides, Release, TestFlight (Internal Testing Only) |
-| tvOS action | Archive, immichSlides, Release, TestFlight (Internal Testing Only) |
+| iOS action | Archive, immichSlides, Release, TestFlight and App Store |
+| tvOS action | Archive, immichSlides, Release, TestFlight and App Store |
 | Post-action | TestFlight Internal Testing for the maintainer's internal group |
 | Other actions | None; no Test action or external distribution |
 
 If a fixed environment is unavailable, stop for a maintainer decision.
 Cloud paths need not equal GitHub's Xcode path; preflight enforces version/build.
 Simulator/Python package pins do not apply to this archive-only workflow.
-Internal-only binaries cannot be submitted to the App Store.
+Store-eligible archives let the build accepted on devices be the one submitted;
+internal-only binaries cannot be submitted to the App Store. Eligibility does not
+authorize external testing or submission.
 
 ## Configure and stop before upload
 
@@ -69,8 +71,10 @@ numbers and may upload both apps; cancellation cannot undo an upload.
 After approval, start the reviewed SHA and read back workflow, version, build
 number and Xcode pin. Both archives and TestFlight post-actions must succeed.
 Wait for App Store Connect processing and confirm both platform builds are
-internal and available to the intended internal group; an archive alone is
-insufficient. Resolve export-compliance questions through the maintainer.
+store-eligible and listed in the intended internal group; an archive alone is
+insufficient. A group's automatic distribution may not pick up Xcode Cloud
+builds; if a build is missing from the group, add it there after approval.
+Resolve export-compliance questions through the maintainer.
 
 Install the chosen version/build through TestFlight on the maintainer's
 iPhone/iPad and Apple TV. Record the SHA, Cloud build link/number, both archive
