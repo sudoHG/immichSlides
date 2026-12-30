@@ -143,6 +143,7 @@ final class PlaybackSessionOwner {
     var currentSessionIdentity: (playbackSessionId: UUID, sceneId: String?) { engine.currentSessionIdentity }
     var presentationHistoryCount: Int { engine.scenePresentationState.history.count }
     var isPresentationEmpty: Bool { engine.scenePresentationState.underlyingPhase == .empty }
+    var isWaitingForAutomaticPlan: Bool { engine.scenePresentationState.isWaitingForAutomaticPlan }
     var isSuspendedForBackground: Bool { engine.scenePresentationState.suspensionReasons.contains(.background) }
     var isAtRetainedHistoryTail: Bool { historyLedger.isAtTail }
     var canRequestPreviousScene: Bool {

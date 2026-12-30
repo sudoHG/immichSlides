@@ -765,8 +765,8 @@ class SlideShowViewModel: ObservableObject {
             // A scene prepared before the boxes arrived is stale: it was cropped without them.
             refreshPreparedSmartFillSceneRingIfPossible()
         case .refillFinished(let source, let addedCount, let dedupedCount):
-            if addedCount > 0, pendingAutomaticScenePlanningRequest != nil {
-                // The new photos made a running plan stale, and nothing else would wake up autoplay waiting for it.
+            if addedCount > 0, playbackSession.isWaitingForAutomaticPlan {
+                // The new photos made the running plan stale, and nothing else would wake up autoplay waiting for it.
                 refreshPreparedSmartFillSceneRingIfPossible()
             }
             logger.info(
