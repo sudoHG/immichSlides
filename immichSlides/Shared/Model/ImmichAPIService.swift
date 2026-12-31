@@ -293,6 +293,49 @@ class ImmichAPIService {
         }
     }
 
+    // Face positions must not reach the disk cache of the shared session.
+    private static let faceSession = URLSession(configuration: .ephemeral)
+
+    // Needs face.read. Immich 3 and later only; older servers send the boxes with each asset.
+    func getFaces(assetID: String) async throws -> [AssetFace] {
+        // A server switch cancels lookups first; without this check an old asset ID could reach the new server.
+        try Task.checkCancellation()
+        let encodedID = assetID.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? assetID
+        let request = try makeRequest(endpoint: "faces?id=\(encodedID)", method: "GET")
+
+        do {
+            let (data, response) = try await Self.faceSession.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw ImmichError.networkError(NSError(domain: "ImmichAPIService", code: 0, userInfo: nil))
+            }
+            switch httpResponse.statusCode {
+            case 200:
+                return try JSONDecoder().decode([AssetFace].self, from: data)
+            case 401:
+                throw ImmichError.invalidAPIKey
+            case 403:
+                throw ImmichError.insufficientAPIKeyPermissions
+            case 404:
+                throw ImmichError.serverEndpointNotFound
+            case 500...504:
+                throw ImmichError.internalServerError(
+                    NSError(domain: "ImmichAPIService", code: httpResponse.statusCode, userInfo: nil))
+            default:
+                throw ImmichError.unknownError(
+                    NSError(domain: "ImmichAPIService", code: httpResponse.statusCode, userInfo: nil))
+            }
+        } catch {
+            if let immichError = error as? ImmichError {
+                throw immichError
+            }
+            if error is DecodingError {
+                throw ImmichError.jsonResponseDecodingFailed(error)
+            } else {
+                throw ImmichError.networkError(error)
+            }
+        }
+    }
+
     func getAssets(ids: [String]) async throws -> [Asset] {
         var assets: [Asset] = []
         assets.reserveCapacity(ids.count)

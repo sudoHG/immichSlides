@@ -46,6 +46,7 @@ struct SmartFillMotionSlotFrameInput: Equatable, Sendable {
     let cropRectInSource: MotionUnitRect
     let focalSource: MotionFocalSource
     let seedCropRectInSource: MotionUnitRect?
+    let isHeldStill: Bool
 
     nonisolated init(
         motionContext: MotionRuntimeContext?,
@@ -54,7 +55,8 @@ struct SmartFillMotionSlotFrameInput: Equatable, Sendable {
         renderGeometry: MotionSlotRenderGeometry,
         cropRectInSource: MotionUnitRect,
         focalSource: MotionFocalSource,
-        seedCropRectInSource: MotionUnitRect? = nil
+        seedCropRectInSource: MotionUnitRect? = nil,
+        isHeldStill: Bool = false
     ) {
         self.motionContext = motionContext
         self.slotId = slotId
@@ -63,6 +65,7 @@ struct SmartFillMotionSlotFrameInput: Equatable, Sendable {
         self.cropRectInSource = cropRectInSource
         self.focalSource = focalSource
         self.seedCropRectInSource = seedCropRectInSource
+        self.isHeldStill = isHeldStill
     }
 
     @MainActor init(motionContext: MotionRuntimeContext?, slot: PhotoSlot, renderGeometry: MotionSlotRenderGeometry) {
@@ -70,7 +73,9 @@ struct SmartFillMotionSlotFrameInput: Equatable, Sendable {
             motionContext: motionContext, slotId: slot.id, assetId: slot.asset.id, renderGeometry: renderGeometry,
             cropRectInSource: slot.planning.cropRect.motionUnitRect,
             focalSource: slot.planning.focalSummary?.motionFocalSource ?? .cropCenterFallback,
-            seedCropRectInSource: slot.motionSeedCropRect.motionUnitRect)
+            seedCropRectInSource: slot.motionSeedCropRect.motionUnitRect,
+            // Zooming in on people without knowing where their faces are cuts them off.
+            isHeldStill: slot.asset.isMissingFaceBoxes)
     }
 }
 
@@ -110,7 +115,7 @@ enum SmartFillMotionSlotFrameResolver {
             renderGeometry: input.renderGeometry,
             cropRectInSource: input.cropRectInSource,
             focalSource: input.focalSource,
-            isMotionEnabled: motionContext.isMotionEnabled,
+            isMotionEnabled: motionContext.isMotionEnabled && !input.isHeldStill,
             isReduceMotionEnabled: motionContext.isReduceMotionEnabled,
             seedCropRectInSource: input.seedCropRectInSource
         )

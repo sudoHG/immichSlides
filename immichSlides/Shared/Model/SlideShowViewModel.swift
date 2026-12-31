@@ -61,6 +61,7 @@ class SlideShowViewModel: ObservableObject {
     private var playbackSettingsChangeObserver: NSObjectProtocol?
     private var serverConfigurationChangeObserver: NSObjectProtocol?
     private var refillTask: (id: UUID, task: Task<Void, Never>)?
+    private var faceBoxTopUpTask: Task<Void, Never>?
 
     // The facade and loader share this file so no external caller can apply raw projection updates.
     private let poolLoader: PlaybackPoolLoader
@@ -464,11 +465,13 @@ class SlideShowViewModel: ObservableObject {
     init(
         source: PlaybackSource = .random,
         resolver: PlaybackPoolResolver? = nil,
+        faceBoxService: AssetFaceBoxService? = nil,
         settingsStore: PlaybackSettingsStore? = nil,
         observeSettingsChanges: Bool? = nil
     ) {
         self.poolLoader = PlaybackPoolLoader(
             source: source, resolver: resolver ?? PlaybackPoolResolver(),
+            faceBoxService: faceBoxService ?? AssetFaceBoxService(),
             maximumAssetCount: Self.maximumPlaybackPoolAssetCount
         )
         self.playbackSettingsStore = settingsStore ?? PlaybackSettingsStore()
@@ -514,6 +517,7 @@ class SlideShowViewModel: ObservableObject {
 
     deinit {
         refillTask?.task.cancel()
+        faceBoxTopUpTask?.cancel()
         #if DEBUG
         automaticFadeMidpointPauseTask?.cancel()
         #endif
@@ -757,7 +761,14 @@ class SlideShowViewModel: ObservableObject {
             adjustCandidateCursorAfterRemovingPrefix(removeCount)
         case .syncReadback:
             syncPlaybackReadbackFromSession()
+        case .faceBoxesAdded:
+            // A scene prepared before the boxes arrived is stale: it was cropped without them.
+            refreshPreparedSmartFillSceneRingIfPossible()
         case .refillFinished(let source, let addedCount, let dedupedCount):
+            if addedCount > 0, playbackSession.isWaitingForAutomaticPlan {
+                // The new photos made the running plan stale, and nothing else would wake up autoplay waiting for it.
+                refreshPreparedSmartFillSceneRingIfPossible()
+            }
             logger.info(
                 "load more end source=\(source, privacy: .public) addedCount=\(addedCount, privacy: .public) dedupedCount=\(dedupedCount, privacy: .public) finalCount=\(self.assets.count, privacy: .public) currentIndex=\(self.currentIndex, privacy: .public) currentAssetId=\(self.assetIdLogValue(at: self.currentIndex), privacy: .private)"
             )
@@ -1497,6 +1508,7 @@ extension SlideShowViewModel {
         playbackDisplayMode = settings.displayMode
         if previousDisplayMode != playbackDisplayMode {
             rebuildCurrentSceneForDisplayModeChange()
+            topUpFaceBoxesIfNeeded()
         }
     }
 
@@ -1945,6 +1957,8 @@ extension SlideShowViewModel {
         resetSmartFillStartupRuntimeEvidence()
         refillTask?.task.cancel()
         refillTask = nil
+        faceBoxTopUpTask?.cancel()
+        faceBoxTopUpTask = nil
         poolLoader.resetSource(to: newSource, invalidationReason: invalidationReason, update: applyPlaybackPoolUpdate)
         clearAutoPlayRecoveryMessage()
         #if DEBUG
@@ -1970,7 +1984,8 @@ extension SlideShowViewModel {
         poolLoader.clearEmptyMessage(update: applyPlaybackPoolUpdate)
         let request = poolLoader.beginInitialLoad(
             context: playbackPoolSessionContext, update: applyPlaybackPoolUpdate)
-        let result = await poolLoader.acquireInitial(request)
+        // Single photo mode neither crops nor follows faces, so it does not wait for them.
+        let result = await poolLoader.acquireInitial(request, needsFaceBoxes: isSmartFillPlanningEnabled)
         // Read the live engine identity after acquisition; same-generation engine replacement must reject old work.
         guard
             poolLoader.applyInitial(
@@ -1979,7 +1994,26 @@ extension SlideShowViewModel {
             return false
         }
         syncPlaybackReadbackFromSession()
+        topUpFaceBoxesIfNeeded()
         return true
+    }
+
+    // Runs beside playback. A running pass also picks up photos that a refill adds meanwhile.
+    private func topUpFaceBoxesIfNeeded() {
+        guard isSmartFillPlanningEnabled else {
+            faceBoxTopUpTask?.cancel()
+            faceBoxTopUpTask = nil
+            return
+        }
+        guard faceBoxTopUpTask == nil, poolLoader.hasFaceBoxesToLookUp else { return }
+        // The task must not keep a dismissed slideshow alive, so it holds only the loader.
+        faceBoxTopUpTask = Task { [weak self, poolLoader] in
+            await poolLoader.topUpFaceBoxes(
+                upcomingIndex: { self?.candidateProgression.currentCursorIndex ?? 0 },
+                update: { self?.applyPlaybackPoolUpdate($0) })
+            guard !Task.isCancelled else { return }
+            self?.faceBoxTopUpTask = nil
+        }
     }
 
     func loadMoreAssets() async {
@@ -2027,6 +2061,7 @@ extension SlideShowViewModel {
                     }
                 }
             })
+        topUpFaceBoxesIfNeeded()
     }
 
     private struct PoolTrimReadback {
@@ -2316,6 +2351,7 @@ fileprivate final class PlaybackPoolLoader {
         case evictCachedAssets([String])
         case adjustCursorAfterTrim(Int)
         case syncReadback
+        case faceBoxesAdded
         case refillFinished(source: String, addedCount: Int, dedupedCount: Int)
         #if DEBUG
         case sequenceEvent(PlaybackSequenceDebugEventInput)
@@ -2335,6 +2371,9 @@ fileprivate final class PlaybackPoolLoader {
     private static let standardPlaybackFetchAssetCount = 100
     private static let initialSoloOnlyPoolAssetCount = 12
     private static let soloOnlyRefillAssetCount = 24
+    // Matches the first candidate window of the planner, so a pass covers the photos of the next scenes.
+    private static let faceBoxPassAssetCount = 24
+    private static let faceBoxTopUpPassDuration: Duration = .seconds(15)
     private var source: PlaybackSource
     private var generation = 0
     private var assets: [Asset] = []
@@ -2342,6 +2381,7 @@ fileprivate final class PlaybackPoolLoader {
     private var loadMoreLoadingRequestID: UUID?
     private var lastAppliedInitialLoadIdentity: InitialLoadIdentity?
     private let resolver: PlaybackPoolResolver
+    private let faceBoxService: AssetFaceBoxService
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "immichSlides", category: "Playback")
 
@@ -2350,9 +2390,13 @@ fileprivate final class PlaybackPoolLoader {
     var loadMoreAssetsHookForTesting: ((PlaybackSource) async throws -> [Asset])?
     #endif
 
-    init(source: PlaybackSource, resolver: PlaybackPoolResolver, maximumAssetCount: Int) {
+    init(
+        source: PlaybackSource, resolver: PlaybackPoolResolver, faceBoxService: AssetFaceBoxService,
+        maximumAssetCount: Int
+    ) {
         self.source = source
         self.resolver = resolver
+        self.faceBoxService = faceBoxService
         self.maximumAssetCount = maximumAssetCount
     }
 
@@ -2481,9 +2525,9 @@ fileprivate final class PlaybackPoolLoader {
         }
     }
 
-    func acquireInitial(_ request: InitialRequest) async -> InitialResult {
+    func acquireInitial(_ request: InitialRequest, needsFaceBoxes: Bool) async -> InitialResult {
         do {
-            let resolution: PlaybackPoolResolveResult
+            var resolution: PlaybackPoolResolveResult
             switch request.source {
             case .random:
                 let loadedAssets: [Asset]
@@ -2514,6 +2558,12 @@ fileprivate final class PlaybackPoolLoader {
                 resolution = try await resolver.resolveDetailed(
                     selection: selection, targetCount: request.targetCount)
                 #endif
+            }
+            if needsFaceBoxes {
+                let lookup = await faceBoxService.lookUp(
+                    Array(resolution.assets.prefix(Self.faceBoxPassAssetCount)), within: faceBoxService.initialWait)
+                resolution = PlaybackPoolResolveResult(
+                    assets: lookup.applying(to: resolution.assets), emptyReason: resolution.emptyReason)
             }
             return InitialResult(request: request, outcome: .success(resolution))
         } catch {
@@ -2585,6 +2635,33 @@ fileprivate final class PlaybackPoolLoader {
             }
         }
         return true
+    }
+
+    var hasFaceBoxesToLookUp: Bool { assets.contains(where: AssetFaceBoxService.needsLookup) }
+
+    /// Adds missing face boxes to photos already in the pool, upcoming photos first. IDs and order do not change, so
+    /// cursors and reservations stay valid; scenes on screen keep their own copies of the photos.
+    func topUpFaceBoxes(upcomingIndex: () -> Int, update: (Update) -> Void) async {
+        let topUpGeneration = generation
+        var askedAssetIDs: Set<String> = []
+        while true {
+            let splitIndex = min(max(0, upcomingIndex()), assets.count)
+            let candidates = (assets[splitIndex...] + assets[..<splitIndex])
+                .filter { AssetFaceBoxService.needsLookup($0) && !askedAssetIDs.contains($0.id) }
+            guard !candidates.isEmpty else { return }
+            let lookup = await faceBoxService.lookUp(
+                Array(candidates.prefix(Self.faceBoxPassAssetCount)), within: Self.faceBoxTopUpPassDuration)
+            guard !Task.isCancelled, topUpGeneration == generation else { return }
+            // An answer without a usable box changes nothing. Publishing it would replan, and in an exhausted solo-only
+            // pool replanning refills, which looks up the same photo again without end.
+            let filledAssets = lookup.applying(to: assets)
+            if zip(assets, filledAssets).contains(where: { $0.faceBoxCount != $1.faceBoxCount }) {
+                replaceAssets(filledAssets, update: update)
+                update(.faceBoxesAdded)
+            }
+            guard !lookup.isServerUnavailable, !lookup.askedAssetIDs.isEmpty else { return }
+            askedAssetIDs.formUnion(lookup.askedAssetIDs)
+        }
     }
 
     // The refill remembers the generation it started with; old results must not be appended after a source change.

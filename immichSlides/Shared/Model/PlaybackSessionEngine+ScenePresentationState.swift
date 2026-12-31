@@ -811,6 +811,11 @@ extension PlaybackSessionEngine {
             }
         }
 
+        // Autoplay reached its deadline without a prepared scene and only a finished plan can move it on.
+        var isWaitingForAutomaticPlan: Bool {
+            suspensionReasons.isEmpty && outstandingPlanningRequest.map(isPlanningRequestApplicable) == true
+        }
+
         private func isPlanningRequestApplicable(_ request: ScenePresentationPlanningRequest) -> Bool {
             guard outstandingPlanningRequest == request, !suspensionReasons.contains(.userPaused),
                 currentTarget?.identity == request.target.identity || pendingTarget?.identity == request.target.identity

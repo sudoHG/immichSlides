@@ -567,7 +567,10 @@ extension PlaybackCandidateProgression {
     }
 
     private func assetPoolIdentity(in input: PreparationInput) -> String {
-        let raw = input.assets.map(\.id).joined(separator: "|")
+        // Face boxes can arrive after a photo entered the pool; a plan made without them must not be paired with it.
+        let raw = input.assets
+            .map { "\($0.id):\($0.faceBoxCount)" }
+            .joined(separator: "|")
         let digest = SHA256.hash(data: Data(raw.utf8))
         let hashText = digest.prefix(Self.identifierDigestPrefixBytes).map { String(format: "%02x", $0) }.joined()
         return "count-\(input.assets.count)-\(hashText)"

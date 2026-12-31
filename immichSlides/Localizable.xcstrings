@@ -6756,6 +6756,40 @@
         }
       }
     },
+    "Keep faces in frame (optional, Immich 3 or later): face.read" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener los rostros en el encuadre (opcional, Immich 3 o posterior): face.read"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顔が切れないようにする（任意、Immich 3以降）：face.read"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "避免切到人脸（可选，Immich 3 及以上）：face.read"
+          }
+        },
+        "zh-Hant-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "避免裁切到人臉（可選，Immich 3 或以上）：face.read"
+          }
+        },
+        "zh-Hant-TW" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "避免裁切到人臉（可選，Immich 3 以上版本）：face.read"
+          }
+        }
+      }
+    },
     "License Text" : {
       "localizations" : {
         "es" : {

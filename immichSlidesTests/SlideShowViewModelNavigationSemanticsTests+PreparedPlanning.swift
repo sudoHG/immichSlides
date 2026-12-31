@@ -289,6 +289,26 @@ extension SlideShowViewModelNavigationSemanticsTests {
     }
 
     @Test
+    func `SmartFill autoplay advances when a refill lands while its next scene is being planned`() async {
+        let vm = makeSmartFillViewModel()
+        vm.isAutoPlay = true
+        let refill = (6..<8).map { makeAsset(id: "asset-\($0)", width: 6000, height: 4000) }
+        markReady(vm.assets + refill, in: vm.downloadManager)
+        vm.clearPreparedSmartFillRingForTesting()
+        vm.loadMoreAssetsHookForTesting = { [weak vm] _ in
+            // No suspension point separates this deadline from the append, so its plan is stale on delivery.
+            _ = vm?.fireScheduledScenePresentationWakeUpForTesting()
+            return refill
+        }
+
+        await vm.loadMoreAssets()
+        #expect(vm.assets.count == 8)
+        #expect(vm.currentIndex == 0)
+
+        #expect(await waitUntilForTesting { vm.safeCurrentScene?.primaryAssetId == "asset-1" })
+    }
+
+    @Test
     func
         `after a SmartFill autoplay prepared miss, playback advances on the next tick once the background result is ready`()
         async

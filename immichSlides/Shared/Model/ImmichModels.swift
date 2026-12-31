@@ -29,6 +29,33 @@ struct Asset: Codable {
     var height: Int? = nil
     var thumbhash: String? = nil
     var unassignedFaces: [UnassignedFace]? = nil
+    var isEdited: Bool? = nil
+}
+
+extension Asset {
+    // Immich 3 and later name the people in a photo without their face boxes; older servers always send the boxes.
+    var isMissingFaceBoxes: Bool {
+        people?.contains { $0.faces == nil } ?? false
+    }
+
+    var faceBoxCount: Int {
+        people?.reduce(0) { $0 + ($1.faces?.count ?? 0) } ?? 0
+    }
+
+    // A person without a usable box stays missing: an empty list would claim that there is no face to protect.
+    func addingFaceBoxes(_ faces: [AssetFace]) -> Asset {
+        var asset = self
+        asset.people = people?.map { person in
+            guard person.faces == nil else { return person }
+            let boxes = faces.filter { $0.personID == person.id }.map(\.box)
+                .filter { FaceBoxGeometry.validate(face: $0, asset: self).isUsable }
+            guard !boxes.isEmpty else { return person }
+            var person = person
+            person.faces = boxes
+            return person
+        }
+        return asset
+    }
 }
 
 enum ThumbHashGeometry {
@@ -187,6 +214,31 @@ struct FaceBox: Codable, Equatable {
     var imageWidth: Int?
     var imageHeight: Int?
     var sourceType: String?
+}
+
+// One entry of GET /faces. The person is null for a face nobody has named or that belongs to another user.
+struct AssetFace: Decodable {
+    private struct Person: Decodable {
+        let id: String
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case person
+    }
+
+    let box: FaceBox
+    let personID: String?
+
+    init(box: FaceBox, personID: String?) {
+        self.box = box
+        self.personID = personID
+    }
+
+    init(from decoder: Decoder) throws {
+        box = try FaceBox(from: decoder)
+        personID = try decoder.container(keyedBy: CodingKeys.self)
+            .decodeIfPresent(Person.self, forKey: .person)?.id
+    }
 }
 
 struct PeopleListResponse: Decodable {
